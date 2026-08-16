@@ -5,5 +5,6 @@ packages:
 allowBuilds:
   '@prisma/engines': false
   bcrypt: false
+  esbuild: true
   prisma: false
   unrs-resolver: false

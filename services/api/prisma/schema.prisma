@@ -1,13 +1,247 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Get a free hosted Postgres database in seconds: `npx create-db`
-
 generator client {
-  provider = "prisma-client"
-  output   = "../src/generated/prisma"
+  provider = "prisma-client-js"
 }
 
 datasource db {
   provider = "postgresql"
+}
+
+model User {
+  id              String   @id
+  name            String
+  email           String   @unique
+  phone           String?  @unique
+  role            UserRole @default(RENTER)
+  verified        Boolean  @default(false)
+  rating          Decimal? @db.Decimal(3, 2)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  ownedItems      Item[]   @relation("ItemOwner")
+  rentalsAsOwner  Rental[] @relation("RentalOwner")
+  rentalsAsRenter Rental[] @relation("RentalRenter")
+
+  @@index([role])
+  @@index([verified])
+}
+
+model Item {
+  id              String       @id @default(uuid())
+  ownerId         String
+  title           String
+  description     String
+  category        String
+  brand           String?
+  model           String?
+  pricePerDay     Decimal      @db.Decimal(12, 2)
+  depositAmount   Decimal      @db.Decimal(12, 2)
+  conditionScore  Decimal?     @db.Decimal(5, 2)
+  conditionReport Json?
+  serialNumber    String?
+  status          ItemStatus   @default(DRAFT)
+  location        String?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  inspections     Inspection[]
+  owner           User         @relation("ItemOwner", fields: [ownerId], references: [id])
+  images          ItemImage[]
+  rentals         Rental[]
+
+  @@index([ownerId])
+  @@index([category])
+  @@index([status])
+  @@index([location])
+}
+
+model ItemImage {
+  id          String   @id @default(uuid())
+  itemId      String
+  storagePath String
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  item        Item     @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@index([itemId])
+}
+
+model Inspection {
+  id             String         @id @default(uuid())
+  itemId         String
+  rentalId       String?
+  type           InspectionType
+  conditionScore Decimal?       @db.Decimal(5, 2)
+  serialNumber   String?
+  analysis       Json?
+  damageScore    Decimal?       @db.Decimal(5, 2)
+  createdAt      DateTime       @default(now())
+  reportPath     String?
+  videoPath      String?
+  damageClaims   DamageClaim[]
+  item           Item           @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  rental         Rental?        @relation(fields: [rentalId], references: [id])
+
+  @@index([itemId])
+  @@index([rentalId])
+  @@index([type])
+}
+
+model Rental {
+  id             String                @id @default(uuid())
+  itemId         String
+  ownerId        String
+  renterId       String
+  startDate      DateTime
+  endDate        DateTime
+  status         RentalStatus          @default(REQUESTED)
+  pickupLocation String?
+  returnLocation String?
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+  damageClaims   DamageClaim[]
+  inspections    Inspection[]
+  payments       Payment[]
+  item           Item                  @relation(fields: [itemId], references: [id])
+  owner          User                  @relation("RentalOwner", fields: [ownerId], references: [id])
+  renter         User                  @relation("RentalRenter", fields: [renterId], references: [id])
+  statusHistory  RentalStatusHistory[]
+  tracking       TrackingEvent[]
+
+  @@index([itemId])
+  @@index([ownerId])
+  @@index([renterId])
+  @@index([status])
+  @@index([startDate, endDate])
+}
+
+model RentalStatusHistory {
+  id        String       @id @default(uuid())
+  rentalId  String
+  status    RentalStatus
+  note      String?
+  createdAt DateTime     @default(now())
+  rental    Rental       @relation(fields: [rentalId], references: [id], onDelete: Cascade)
+
+  @@index([rentalId])
+  @@index([status])
+}
+
+model Payment {
+  id                String          @id @default(uuid())
+  rentalId          String
+  provider          PaymentProvider
+  type              PaymentType
+  providerOrderId   String?
+  providerPaymentId String?
+  amount            Decimal         @db.Decimal(12, 2)
+  currency          String          @default("INR")
+  status            PaymentStatus   @default(CREATED)
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  rental            Rental          @relation(fields: [rentalId], references: [id])
+  events            PaymentEvent[]
+
+  @@index([rentalId])
+  @@index([providerOrderId])
+  @@index([providerPaymentId])
+  @@index([status])
+}
+
+model PaymentEvent {
+  id        String   @id @default(uuid())
+  paymentId String
+  eventType String
+  payload   Json
+  createdAt DateTime @default(now())
+  payment   Payment  @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  @@index([paymentId])
+  @@index([eventType])
+}
+
+model TrackingEvent {
+  id         String   @id @default(uuid())
+  rentalId   String
+  latitude   Decimal  @db.Decimal(10, 7)
+  longitude  Decimal  @db.Decimal(10, 7)
+  status     String?
+  recordedAt DateTime @default(now())
+  rental     Rental   @relation(fields: [rentalId], references: [id], onDelete: Cascade)
+
+  @@index([rentalId])
+  @@index([recordedAt])
+}
+
+model DamageClaim {
+  id             String            @id @default(uuid())
+  rentalId       String
+  inspectionId   String?
+  damageDetected Boolean           @default(false)
+  severity       Decimal?          @db.Decimal(5, 2)
+  estimatedCost  Decimal?          @db.Decimal(12, 2)
+  status         DamageClaimStatus @default(OPEN)
+  description    String?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  inspection     Inspection?       @relation(fields: [inspectionId], references: [id])
+  rental         Rental            @relation(fields: [rentalId], references: [id], onDelete: Cascade)
+
+  @@index([rentalId])
+  @@index([inspectionId])
+  @@index([status])
+}
+
+enum UserRole {
+  RENTER
+  OWNER
+  ADMIN
+}
+
+enum ItemStatus {
+  DRAFT
+  PENDING_INSPECTION
+  AVAILABLE
+  RENTED
+  UNAVAILABLE
+}
+
+enum InspectionType {
+  INITIAL
+  RETURN
+}
+
+enum RentalStatus {
+  REQUESTED
+  ACCEPTED
+  PAYMENT_HELD
+  PICKED_UP
+  IN_TRANSIT
+  DELIVERED
+  RETURNED
+  COMPLETED
+  CANCELLED
+}
+
+enum PaymentProvider {
+  RAZORPAY
+}
+
+enum PaymentType {
+  RENTAL
+  SECURITY_DEPOSIT
+}
+
+enum PaymentStatus {
+  CREATED
+  AUTHORIZED
+  CAPTURED
+  RELEASED
+  REFUNDED
+  FAILED
+}
+
+enum DamageClaimStatus {
+  OPEN
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+  RESOLVED
 }
