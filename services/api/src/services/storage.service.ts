@@ -37,11 +37,7 @@ export async function createItemImageSignedUrl(
   filePath: string,
   expiresInSeconds = 3600,
 ) {
-  console.log(
-    "Creating signed URL:",
-    JSON.stringify(filePath),
-  );
-
+  
   const { data, error } = await supabaseAdmin.storage
     .from(ITEM_IMAGES_BUCKET)
     .createSignedUrl(filePath, expiresInSeconds);
@@ -87,4 +83,21 @@ export async function deleteInspectionVideo(
       `Inspection video cleanup failed: ${error.message}`,
     );
   }
+}
+
+
+export async function downloadInspectionVideo(
+  filePath: string,
+) {
+  const { data, error } = await supabaseAdmin.storage
+    .from(INSPECTION_VIDEOS_BUCKET)
+    .download(filePath);
+
+  if (error) {
+    throw new Error(
+      `Inspection video download failed: ${error.message}`,
+    );
+  }
+
+  return Buffer.from(await data.arrayBuffer());
 }

@@ -10,12 +10,41 @@ interface CreateInspectionInput {
 export async function createInspection(
   input: CreateInspectionInput,
 ) {
-  return prisma.inspection.create({
-    data: {
-      itemId: input.itemId,
-      type: input.type,
-      videoPath: input.videoPath,
-    },
+  return prisma.$transaction(async (tx) => {
+    const item = await tx.item.findUnique({
+      where: {
+        id: input.itemId,
+      },
+    });
+
+    if (!item) {
+      throw new Error("Item not found");
+    }
+
+    if (item.status !== "DRAFT") {
+      throw new Error(
+        "Initial inspection can only be created for draft items",
+      );
+    }
+
+    const inspection = await tx.inspection.create({
+      data: {
+        itemId: input.itemId,
+        type: input.type,
+        videoPath: input.videoPath,
+      },
+    });
+
+    await tx.item.update({
+      where: {
+        id: input.itemId,
+      },
+      data: {
+        status: "PENDING_INSPECTION",
+      },
+    });
+
+    return inspection;
   });
 }
 
