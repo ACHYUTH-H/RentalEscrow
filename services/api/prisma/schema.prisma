@@ -75,6 +75,9 @@ model Inspection {
   createdAt      DateTime       @default(now())
   reportPath     String?
   videoPath      String?
+  damageDetected Boolean        @default(false)
+  evidenceUrls   String[]       @default([])
+  notes          String?
   damageClaims   DamageClaim[]
   item           Item           @relation(fields: [itemId], references: [id], onDelete: Cascade)
   rental         Rental?        @relation(fields: [rentalId], references: [id])

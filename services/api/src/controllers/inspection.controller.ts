@@ -6,12 +6,15 @@ import { prisma } from "../lib/prisma.js";
 
 import {
   createInspection,
+  createReturnInspection,
+  listInspectionsForRental,
 } from "../services/inspection.service.js";
 
 import {
   uploadInspectionVideo,
   deleteInspectionVideo,
 } from "../services/storage.service.js";
+import type { CreateReturnInspectionInput } from "../validators/inspection.validator.js";
 
 export async function createInitialInspectionController(
   req: AuthenticatedRequest,
@@ -119,6 +122,151 @@ export async function createInitialInspectionController(
 
     return res.status(500).json({
       message: "Unable to create initial inspection",
+    });
+  }
+}
+
+export async function createReturnInspectionController(
+  req: AuthenticatedRequest,
+  res: Response,
+) {
+  try {
+    if (!req.user) {
+      return res.status(401).json({
+        message: "Authentication required",
+      });
+    }
+
+    if (req.user.role !== "OWNER") {
+      return res.status(403).json({
+        message:
+          "Only owners can submit a return inspection",
+      });
+    }
+
+    const { id } = req.params;
+
+    if (typeof id !== "string") {
+      return res.status(400).json({
+        message: "Invalid rental ID",
+      });
+    }
+
+    const body = req.body as CreateReturnInspectionInput;
+
+    const result = await createReturnInspection({
+      rentalId: id,
+      ownerId: req.user.id,
+      conditionScore: body.conditionScore,
+      damageDetected: body.damageDetected,
+      evidenceUrls: body.evidenceUrls,
+      notes: body.notes,
+    });
+
+    return res.status(201).json({
+      message: result.damageClaim
+        ? "Return inspection recorded — damage detected, a claim has been opened and escrow is held pending resolution"
+        : "Return inspection recorded — no damage detected, rental completed and escrow release recorded",
+      inspection: result.inspection,
+      rental: result.rental,
+      payment: result.payment,
+      damageClaim: result.damageClaim,
+    });
+  } catch (error) {
+    if (error instanceof Error) {
+      switch (error.message) {
+        case "RENTAL_NOT_FOUND":
+          return res.status(404).json({
+            message: "Rental not found",
+          });
+
+        case "NOT_RENTAL_OWNER":
+          return res.status(403).json({
+            message:
+              "You do not own the item associated with this rental",
+          });
+
+        case "RENTAL_NOT_RETURNED":
+          return res.status(409).json({
+            message:
+              "A return inspection can only be submitted once the item has been returned",
+          });
+
+        case "RETURN_INSPECTION_ALREADY_EXISTS":
+          return res.status(409).json({
+            message:
+              "A return inspection has already been submitted for this rental",
+          });
+
+        case "PAYMENT_NOT_CAPTURED":
+          return res.status(409).json({
+            message:
+              "No captured payment was found to release for this rental",
+          });
+      }
+    }
+
+    console.error(
+      "Create return inspection error:",
+      error,
+    );
+
+    return res.status(500).json({
+      message: "Unable to record return inspection",
+    });
+  }
+}
+
+export async function listRentalInspectionsController(
+  req: AuthenticatedRequest,
+  res: Response,
+) {
+  try {
+    if (!req.user) {
+      return res.status(401).json({
+        message: "Authentication required",
+      });
+    }
+
+    const { id } = req.params;
+
+    if (typeof id !== "string") {
+      return res.status(400).json({
+        message: "Invalid rental ID",
+      });
+    }
+
+    const inspections = await listInspectionsForRental(
+      id,
+      req.user.id,
+    );
+
+    return res.status(200).json({
+      inspections,
+    });
+  } catch (error) {
+    if (error instanceof Error) {
+      if (error.message === "RENTAL_NOT_FOUND") {
+        return res.status(404).json({
+          message: "Rental not found",
+        });
+      }
+
+      if (error.message === "NOT_RENTAL_PARTICIPANT") {
+        return res.status(403).json({
+          message:
+            "You are not a participant in this rental",
+        });
+      }
+    }
+
+    console.error(
+      "List rental inspections error:",
+      error,
+    );
+
+    return res.status(500).json({
+      message: "Unable to list rental inspections",
     });
   }
 }

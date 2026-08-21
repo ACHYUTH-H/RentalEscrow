@@ -332,6 +332,121 @@ export async function createRentalPaymentOrder(
   };
 }
 
+/**
+ * Records escrow release intent for the rental's captured payment.
+ * Must run inside an already-open transaction so it stays atomic with
+ * whatever triggered it (a clean return inspection, a damage-claim
+ * resolution). This is intentionally NOT a real payout — see Phase 5
+ * (Payout/Transfer + RazorpayX) for actually moving money to the
+ * owner. Until that lands, RELEASED means "the platform has decided
+ * this amount is owed to the owner", nothing more.
+ */
+export async function releaseRentalPaymentWithinTransaction(
+  tx: Parameters<
+    Parameters<typeof prisma.$transaction>[0]
+  >[0],
+  rentalId: string,
+  note: string,
+) {
+  const payment = await tx.payment.findFirst({
+    where: {
+      rentalId,
+      type: PaymentType.RENTAL,
+      status: PaymentStatus.CAPTURED,
+    },
+  });
+
+  if (!payment) {
+    throw new Error("PAYMENT_NOT_CAPTURED");
+  }
+
+  const updatedPayment = await tx.payment.update({
+    where: {
+      id: payment.id,
+    },
+    data: {
+      status: PaymentStatus.RELEASED,
+    },
+  });
+
+  await tx.paymentEvent.create({
+    data: {
+      paymentId: payment.id,
+      eventType: "payment.release_recorded_test",
+      payload: { note },
+    },
+  });
+
+  return updatedPayment;
+}
+
+/**
+ * Issues a Razorpay refund for the rental's captured payment and
+ * records it, within an already-open transaction so it stays atomic
+ * with the rental cancellation that triggered it. Idempotent against
+ * a payment that was already refunded (returns it unchanged) so a
+ * retried cancellation request can't double-refund.
+ */
+export async function refundRentalPaymentWithinTransaction(
+  tx: Parameters<
+    Parameters<typeof prisma.$transaction>[0]
+  >[0],
+  rentalId: string,
+  note: string,
+) {
+  const payment = await tx.payment.findFirst({
+    where: {
+      rentalId,
+      type: PaymentType.RENTAL,
+      status: {
+        in: [PaymentStatus.CAPTURED, PaymentStatus.REFUNDED],
+      },
+    },
+  });
+
+  if (!payment) {
+    throw new Error("PAYMENT_NOT_CAPTURED");
+  }
+
+  if (payment.status === PaymentStatus.REFUNDED) {
+    return { payment, alreadyRefunded: true };
+  }
+
+  if (!payment.providerPaymentId) {
+    throw new Error("PAYMENT_NOT_CHARGED");
+  }
+
+  const refund = await razorpay.payments.refund(
+    payment.providerPaymentId,
+    {
+      amount: Math.round(Number(payment.amount) * 100),
+      notes: { rentalId, reason: note },
+    },
+  );
+
+  const updatedPayment = await tx.payment.update({
+    where: {
+      id: payment.id,
+    },
+    data: {
+      status: PaymentStatus.REFUNDED,
+    },
+  });
+
+  await tx.paymentEvent.create({
+    data: {
+      paymentId: payment.id,
+      eventType: "payment.refund_issued",
+      payload: {
+        note,
+        razorpayRefundId: refund.id,
+      },
+    },
+  });
+
+  return { payment: updatedPayment, alreadyRefunded: false };
+}
+
 export async function verifyRentalPayment(
   rentalId: string,
   renterId: string,
