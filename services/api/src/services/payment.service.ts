@@ -447,6 +447,103 @@ export async function refundRentalPaymentWithinTransaction(
   return { payment: updatedPayment, alreadyRefunded: false };
 }
 
+/**
+ * Executes a damage-claim settlement against the rental's captured
+ * payment, within an already-open transaction so it stays atomic
+ * with resolving the claim and completing the rental. A partial or
+ * full renter refund is issued for real through Razorpay's refund
+ * API (it supports refunding less than the full captured amount).
+ * The owner's share is recorded as release intent only — an actual
+ * bank transfer requires Phase 5's payout infrastructure — but the
+ * dollar breakdown of who gets what lives on the DamageClaim record
+ * itself, since a single Payment.status enum can't represent a split
+ * disbursement.
+ */
+export async function settleRentalPaymentWithinTransaction(
+  tx: Parameters<
+    Parameters<typeof prisma.$transaction>[0]
+  >[0],
+  rentalId: string,
+  settlement: {
+    ownerPayoutAmount: number;
+    renterRefundAmount: number;
+    platformFeeAmount: number;
+  },
+  note: string,
+) {
+  const payment = await tx.payment.findFirst({
+    where: {
+      rentalId,
+      type: PaymentType.RENTAL,
+      status: PaymentStatus.CAPTURED,
+    },
+  });
+
+  if (!payment) {
+    throw new Error("PAYMENT_NOT_CAPTURED");
+  }
+
+  if (settlement.renterRefundAmount > 0) {
+    if (!payment.providerPaymentId) {
+      throw new Error("PAYMENT_NOT_CHARGED");
+    }
+
+    const refund = await razorpay.payments.refund(
+      payment.providerPaymentId,
+      {
+        amount: Math.round(
+          settlement.renterRefundAmount * 100,
+        ),
+        notes: { rentalId, reason: note },
+      },
+    );
+
+    await tx.paymentEvent.create({
+      data: {
+        paymentId: payment.id,
+        eventType: "payment.refund_issued",
+        payload: {
+          note,
+          razorpayRefundId: refund.id,
+          amount: settlement.renterRefundAmount,
+        },
+      },
+    });
+  }
+
+  const finalStatus =
+    settlement.ownerPayoutAmount > 0
+      ? PaymentStatus.RELEASED
+      : PaymentStatus.REFUNDED;
+
+  const updatedPayment = await tx.payment.update({
+    where: {
+      id: payment.id,
+    },
+    data: {
+      status: finalStatus,
+    },
+  });
+
+  await tx.paymentEvent.create({
+    data: {
+      paymentId: payment.id,
+      eventType:
+        finalStatus === PaymentStatus.RELEASED
+          ? "payment.release_recorded_test"
+          : "payment.refund_completed",
+      payload: {
+        note,
+        ownerPayoutAmount: settlement.ownerPayoutAmount,
+        renterRefundAmount: settlement.renterRefundAmount,
+        platformFeeAmount: settlement.platformFeeAmount,
+      },
+    },
+  });
+
+  return updatedPayment;
+}
+
 export async function verifyRentalPayment(
   rentalId: string,
   renterId: string,

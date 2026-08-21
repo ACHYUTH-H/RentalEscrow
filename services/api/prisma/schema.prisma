@@ -174,18 +174,24 @@ model TrackingEvent {
 }
 
 model DamageClaim {
-  id             String            @id @default(uuid())
-  rentalId       String
-  inspectionId   String?
-  damageDetected Boolean           @default(false)
-  severity       Decimal?          @db.Decimal(5, 2)
-  estimatedCost  Decimal?          @db.Decimal(12, 2)
-  status         DamageClaimStatus @default(OPEN)
-  description    String?
-  createdAt      DateTime          @default(now())
-  updatedAt      DateTime          @updatedAt
-  inspection     Inspection?       @relation(fields: [inspectionId], references: [id])
-  rental         Rental            @relation(fields: [rentalId], references: [id], onDelete: Cascade)
+  id                 String                     @id @default(uuid())
+  rentalId           String
+  inspectionId       String?
+  damageDetected     Boolean                    @default(false)
+  severity           Decimal?                   @db.Decimal(5, 2)
+  estimatedCost      Decimal?                   @db.Decimal(12, 2)
+  status             DamageClaimStatus          @default(OPEN)
+  description        String?
+  resolutionType     DamageClaimResolutionType?
+  ownerPayoutAmount  Decimal?                   @db.Decimal(12, 2)
+  renterRefundAmount Decimal?                   @db.Decimal(12, 2)
+  platformFeeAmount  Decimal?                   @db.Decimal(12, 2)
+  resolvedBy         String?
+  resolvedAt         DateTime?
+  createdAt          DateTime                   @default(now())
+  updatedAt          DateTime                   @updatedAt
+  inspection         Inspection?                @relation(fields: [inspectionId], references: [id])
+  rental             Rental                     @relation(fields: [rentalId], references: [id], onDelete: Cascade)
 
   @@index([rentalId])
   @@index([inspectionId])
@@ -247,4 +253,11 @@ enum DamageClaimStatus {
   APPROVED
   REJECTED
   RESOLVED
+}
+
+enum DamageClaimResolutionType {
+  RELEASE_FULL
+  WITHHOLD_PARTIAL
+  WITHHOLD_FULL
+  REFUND_RENTER
 }
