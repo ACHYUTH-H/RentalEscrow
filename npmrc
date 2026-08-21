@@ -1,0 +1,8 @@
+# pnpm 10.9+/11.x can self-manage its own binary as a workspace
+# dependency, which rewrites pnpm-lock.yaml as a multi-document YAML
+# stream. Deploy platforms that resolve an older pnpm (e.g. Railway's
+# mise-installed pnpm 9.x) can't parse that format
+# ("expected a single document in the stream, but found more").
+# Disabled so any future `pnpm install` keeps emitting a plain
+# single-document lockfile.
+manage-package-manager-versions=false
