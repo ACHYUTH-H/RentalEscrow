@@ -58,8 +58,8 @@ export function Navbar() {
                 </div>
                 <Button
                   size="sm"
-                  variant="secondary"
-                  className="border-ink-border bg-ink-surface-raised text-ink-foreground hover:bg-ink-border"
+                  variant="ghost"
+                  className="text-ink-foreground hover:bg-ink-surface-raised"
                   onClick={() => {
                     logout();
                     router.push("/");
