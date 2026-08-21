@@ -11,6 +11,34 @@ import {
 } from "../services/rental.service.js";
 import { cancelRentalWithRefundIfNeeded } from "../services/cancellation.service.js";
 import { emitToRental } from "../lib/realtime.js";
+import { createItemImageSignedUrl } from "../services/storage.service.js";
+
+/**
+ * Only the first image needs a signed URL for a card/detail
+ * thumbnail — signing every image on every rental in a list would be
+ * a lot of unnecessary Storage round-trips.
+ */
+async function withItemThumbnail<
+  T extends { item: { images: { storagePath: string }[] } | null },
+>(rental: T): Promise<T> {
+  if (!rental.item || rental.item.images.length === 0) {
+    return rental;
+  }
+
+  const [firstImage, ...restImages] = rental.item.images;
+
+  const signedUrl = await createItemImageSignedUrl(
+    firstImage!.storagePath,
+  ).catch(() => undefined);
+
+  return {
+    ...rental,
+    item: {
+      ...rental.item,
+      images: [{ ...firstImage, signedUrl }, ...restImages],
+    },
+  };
+}
 
 export async function listRentalsController(
   req: AuthenticatedRequest,
@@ -22,9 +50,20 @@ export async function listRentalsController(
     });
   }
 
-  const rentals = await listRentalsForUser(req.user.id);
+  const { asRenter, asOwner } = await listRentalsForUser(
+    req.user.id,
+  );
 
-  return res.status(200).json(rentals);
+  const [asRenterWithThumbnails, asOwnerWithThumbnails] =
+    await Promise.all([
+      Promise.all(asRenter.map(withItemThumbnail)),
+      Promise.all(asOwner.map(withItemThumbnail)),
+    ]);
+
+  return res.status(200).json({
+    asRenter: asRenterWithThumbnails,
+    asOwner: asOwnerWithThumbnails,
+  });
 }
 
 export async function getRentalController(
@@ -47,8 +86,9 @@ export async function getRentalController(
     }
 
     const rental = await getRentalById(id, req.user.id);
+    const rentalWithThumbnail = await withItemThumbnail(rental);
 
-    return res.status(200).json({ rental });
+    return res.status(200).json({ rental: rentalWithThumbnail });
   } catch (error) {
     if (error instanceof Error) {
       if (error.message === "RENTAL_NOT_FOUND") {

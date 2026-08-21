@@ -19,7 +19,7 @@ export async function listRentalsForUser(userId: string) {
         renterId: userId,
       },
       include: {
-        item: true,
+        item: { include: { images: true } },
         owner: { select: PARTICIPANT_SELECT },
         renter: { select: PARTICIPANT_SELECT },
       },
@@ -32,7 +32,7 @@ export async function listRentalsForUser(userId: string) {
         ownerId: userId,
       },
       include: {
-        item: true,
+        item: { include: { images: true } },
         owner: { select: PARTICIPANT_SELECT },
         renter: { select: PARTICIPANT_SELECT },
       },
@@ -54,7 +54,7 @@ export async function getRentalById(
       id: rentalId,
     },
     include: {
-      item: true,
+      item: { include: { images: true } },
       owner: { select: PARTICIPANT_SELECT },
       renter: { select: PARTICIPANT_SELECT },
       payments: {

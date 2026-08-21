@@ -1,69 +1,128 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import { useEffect, useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import * as api from "@/lib/api";
+import type { Item } from "@/lib/types";
+import { ItemCard } from "@/components/ItemCard";
+import { PageSpinner } from "@/components/ui/Spinner";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { fadeInUp, staggerContainer, staggerItem } from "@/lib/motion";
+
+const CATEGORY_ALL = "All";
+
+export default function HomePage() {
+  const [items, setItems] = useState<Item[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [category, setCategory] = useState(CATEGORY_ALL);
+  const [query, setQuery] = useState("");
+
+  useEffect(() => {
+    api
+      .listItems()
+      .then(({ items }) => setItems(items))
+      .catch(() => setError("Unable to load items right now."));
+  }, []);
+
+  if (error) {
+    return (
+      <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
+        <EmptyState title="Something went wrong" description={error} />
+      </div>
+    );
+  }
+
+  if (!items) {
+    return <PageSpinner />;
+  }
+
+  const categories = [
+    CATEGORY_ALL,
+    ...Array.from(new Set(items.map((item) => item.category))),
+  ];
+
+  const filtered = items.filter((item) => {
+    const matchesCategory =
+      category === CATEGORY_ALL || item.category === category;
+    const matchesQuery =
+      !query ||
+      item.title.toLowerCase().includes(query.toLowerCase()) ||
+      item.description.toLowerCase().includes(query.toLowerCase());
+
+    return matchesCategory && matchesQuery;
+  });
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
+    <div className="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6">
+      <motion.section
+        initial="hidden"
+        animate="show"
+        variants={fadeInUp}
+        className="mb-10 flex flex-col gap-4 rounded-[calc(var(--radius-card)+0.5rem)] border border-border bg-surface-muted/70 px-6 py-10 sm:px-10"
+      >
+        <span className="text-xs font-semibold uppercase tracking-widest text-accent">
+          Escrow-protected rentals
+        </span>
+        <h1 className="max-w-xl text-3xl font-semibold tracking-tight sm:text-4xl">
+          Rent real gear, with your payment held safe until it's back.
+        </h1>
+        <p className="max-w-lg text-sm text-muted sm:text-base">
+          Every rental is protected end-to-end — escrowed payment, a
+          logged pickup and return inspection, and a clear damage-claim
+          process if anything goes wrong.
+        </p>
+        <input
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Search for cameras, tools, gear…"
+          className="focus-ring mt-2 h-12 w-full max-w-md rounded-full border border-border bg-surface px-5 text-sm placeholder:text-muted"
         />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+      </motion.section>
+
+      <motion.div
+        initial="hidden"
+        animate="show"
+        variants={fadeInUp}
+        className="mb-6 flex flex-wrap gap-2"
+      >
+        {categories.map((option) => (
+          <button
+            key={option}
+            onClick={() => setCategory(option)}
+            className={`focus-ring rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors ${
+              category === option
+                ? "border-accent bg-accent-soft text-accent"
+                : "border-border bg-surface text-muted hover:text-foreground"
+            }`}
           >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+            {option}
+          </button>
+        ))}
+      </motion.div>
+
+      <AnimatePresence mode="wait">
+        {filtered.length === 0 ? (
+          <EmptyState
+            key="empty"
+            title="No items match yet"
+            description="Try a different search, or check back soon."
+          />
+        ) : (
+          <motion.div
+            key={`${category}-${query}`}
+            initial="hidden"
+            animate="show"
+            variants={staggerContainer}
+            className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3"
           >
-            Documentation
-          </a>
-        </div>
-      </main>
+            {filtered.map((item) => (
+              <motion.div key={item.id} variants={staggerItem}>
+                <ItemCard item={item} />
+              </motion.div>
+            ))}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

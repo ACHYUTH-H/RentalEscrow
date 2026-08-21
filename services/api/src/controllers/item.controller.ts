@@ -108,8 +108,33 @@ export async function listItems(
   try {
     const items = await listAvailableItems();
 
+    // Only the first image needs a signed URL for a card thumbnail —
+    // signing every image for every item in a list would be a lot of
+    // unnecessary Storage round-trips.
+    const itemsWithThumbnails = await Promise.all(
+      items.map(async (item) => {
+        const [firstImage, ...restImages] = item.images;
+
+        if (!firstImage) {
+          return item;
+        }
+
+        const signedUrl = await createItemImageSignedUrl(
+          firstImage.storagePath,
+        ).catch(() => undefined);
+
+        return {
+          ...item,
+          images: [
+            { ...firstImage, signedUrl },
+            ...restImages,
+          ],
+        };
+      }),
+    );
+
     return res.status(200).json({
-      items,
+      items: itemsWithThumbnails,
     });
   } catch (error) {
     console.error("List items error:", error);
@@ -141,8 +166,17 @@ export async function getItem(
       });
     }
 
+    const imagesWithUrls = await Promise.all(
+      item.images.map(async (image) => ({
+        ...image,
+        signedUrl: await createItemImageSignedUrl(
+          image.storagePath,
+        ).catch(() => undefined),
+      })),
+    );
+
     return res.status(200).json({
-      item,
+      item: { ...item, images: imagesWithUrls },
     });
   } catch (error) {
     console.error("Get item error:", error);
