@@ -14,6 +14,7 @@ import {
   uploadInspectionVideo,
   deleteInspectionVideo,
 } from "../services/storage.service.js";
+import { emitToRental } from "../lib/realtime.js";
 import type { CreateReturnInspectionInput } from "../validators/inspection.validator.js";
 
 export async function createInitialInspectionController(
@@ -162,6 +163,20 @@ export async function createReturnInspectionController(
       evidenceUrls: body.evidenceUrls,
       notes: body.notes,
     });
+
+    if (result.rental) {
+      emitToRental(id, "rental:status", {
+        rentalId: id,
+        status: result.rental.status,
+      });
+    }
+
+    if (result.damageClaim) {
+      emitToRental(id, "rental:damage-claim", {
+        rentalId: id,
+        damageClaim: result.damageClaim,
+      });
+    }
 
     return res.status(201).json({
       message: result.damageClaim

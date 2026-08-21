@@ -3,6 +3,7 @@ import type { Request, Response } from "express";
 import {
   processRazorpayWebhook,
 } from "../services/payment.service.js";
+import { emitToRental } from "../lib/realtime.js";
 
 export async function handleRazorpayWebhookController(
   req: Request,
@@ -45,6 +46,21 @@ export async function handleRazorpayWebhookController(
         signature,
         eventId,
       );
+
+    if (
+      "payment" in result &&
+      result.payment &&
+      "rentalId" in result.payment
+    ) {
+      emitToRental(
+        result.payment.rentalId,
+        "rental:status",
+        {
+          rentalId: result.payment.rentalId,
+          status: "PAYMENT_HELD",
+        },
+      );
+    }
 
     return res.status(200).json({
       message: "Webhook processed successfully",

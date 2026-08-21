@@ -12,6 +12,7 @@ import paymentWebhookRoutes from "./routes/payment-webhook.routes.js";
 import damageClaimRoutes from "./routes/damage-claim.routes.js";
 import payoutRoutes from "./routes/payout.routes.js";
 import aiRoutes from "./routes/ai.routes.js";
+import { apiRateLimiter } from "./middlewares/rate-limit.middleware.js";
 
 const app: Express = express();
 
@@ -54,6 +55,13 @@ app.use(
 app.use(express.urlencoded({ extended: true }));
 
 app.use(morgan("dev"));
+
+/*
+ * Webhooks are trusted, HMAC-verified server-to-server traffic and
+ * are mounted above before this — they intentionally aren't subject
+ * to the general API rate limit.
+ */
+app.use(apiRateLimiter);
 
 app.get("/health", (_req, res) => {
   res.status(200).json({

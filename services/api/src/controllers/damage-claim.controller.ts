@@ -11,6 +11,7 @@ import type {
   InitiateDamageClaimInput,
   ResolveDamageClaimInput,
 } from "../validators/damage-claim.validator.js";
+import { emitToRental } from "../lib/realtime.js";
 
 export async function initiateDamageClaimController(
   req: AuthenticatedRequest,
@@ -121,6 +122,23 @@ export async function resolveDamageClaimController(
       withheldAmount: body.withheldAmount,
       notes: body.notes,
     });
+
+    emitToRental(
+      result.damageClaim.rentalId,
+      "rental:damage-claim",
+      {
+        rentalId: result.damageClaim.rentalId,
+        damageClaim: result.damageClaim,
+      },
+    );
+    emitToRental(
+      result.damageClaim.rentalId,
+      "rental:status",
+      {
+        rentalId: result.damageClaim.rentalId,
+        status: result.rental.status,
+      },
+    );
 
     return res.status(200).json({
       message: "Damage claim resolved",

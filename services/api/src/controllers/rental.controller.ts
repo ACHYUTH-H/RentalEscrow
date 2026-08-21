@@ -8,6 +8,7 @@ import {
   markRentalReturned,
 } from "../services/rental.service.js";
 import { cancelRentalWithRefundIfNeeded } from "../services/cancellation.service.js";
+import { emitToRental } from "../lib/realtime.js";
 
 export async function createRentalController(
   req: AuthenticatedRequest,
@@ -60,6 +61,11 @@ export async function createRentalController(
       renterId: req.user.id,
       startDate: parsedStartDate,
       endDate: parsedEndDate,
+    });
+
+    emitToRental(rental.id, "rental:status", {
+      rentalId: rental.id,
+      status: rental.status,
     });
 
     return res.status(201).json({
@@ -153,6 +159,11 @@ export async function acceptRentalController(
       req.user.id,
     );
 
+    emitToRental(rental.id, "rental:status", {
+      rentalId: rental.id,
+      status: rental.status,
+    });
+
     return res.status(200).json({
       message: "Rental request accepted successfully",
       rental,
@@ -214,6 +225,11 @@ export async function pickupRentalController(
     }
 
     const rental = await pickupRental(id, req.user.id);
+
+    emitToRental(rental.id, "rental:status", {
+      rentalId: rental.id,
+      status: rental.status,
+    });
 
     return res.status(200).json({
       message: "Pickup confirmed successfully",
@@ -279,6 +295,11 @@ export async function markRentalReturnedController(
       req.user.id,
     );
 
+    emitToRental(rental.id, "rental:status", {
+      rentalId: rental.id,
+      status: rental.status,
+    });
+
     return res.status(200).json({
       message: "Item marked as returned successfully",
       rental,
@@ -336,6 +357,11 @@ export async function cancelRentalController(
       id,
       req.user.id,
     );
+
+    emitToRental(result.rental.id, "rental:status", {
+      rentalId: result.rental.id,
+      status: result.rental.status,
+    });
 
     return res.status(200).json({
       message: result.payment
