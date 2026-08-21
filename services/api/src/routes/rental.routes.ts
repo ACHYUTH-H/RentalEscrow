@@ -11,9 +11,23 @@ import {
   pickupRentalController,
   markRentalReturnedController,
   cancelRentalController,
+  listRentalsController,
+  getRentalController,
 } from "../controllers/rental.controller.js";
 
 const router: ExpressRouter = Router();
+
+router.get(
+  "/",
+  requireAuth,
+  listRentalsController,
+);
+
+router.get(
+  "/:id",
+  requireAuth,
+  getRentalController,
+);
 
 router.post(
   "/",

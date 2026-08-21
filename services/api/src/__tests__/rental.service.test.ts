@@ -15,6 +15,8 @@ const {
   markRentalReturned,
   finalizeRentalCompletion,
   assertRentalCancellable,
+  listRentalsForUser,
+  getRentalById,
 } = await import("../services/rental.service.js");
 
 const ITEM_ID = "item-1";
@@ -336,5 +338,48 @@ describe("assertRentalCancellable", () => {
         assertRentalCancellable(RENTAL_ID, RENTER_ID),
       ).resolves.toMatchObject({ status });
     }
+  });
+});
+
+describe("listRentalsForUser", () => {
+  it("splits results into rentals as renter and rentals as owner", async () => {
+    prismaMock.rental.findMany
+      .mockResolvedValueOnce([baseRental({ renterId: RENTER_ID })] as never)
+      .mockResolvedValueOnce([baseRental({ ownerId: RENTER_ID })] as never);
+
+    const result = await listRentalsForUser(RENTER_ID);
+
+    expect(result.asRenter).toHaveLength(1);
+    expect(result.asOwner).toHaveLength(1);
+  });
+});
+
+describe("getRentalById", () => {
+  it("rejects when the rental does not exist", async () => {
+    prismaMock.rental.findUnique.mockResolvedValue(null);
+
+    await expect(
+      getRentalById(RENTAL_ID, RENTER_ID),
+    ).rejects.toThrow("RENTAL_NOT_FOUND");
+  });
+
+  it("rejects a user who is not a participant", async () => {
+    prismaMock.rental.findUnique.mockResolvedValue(
+      baseRental() as never,
+    );
+
+    await expect(
+      getRentalById(RENTAL_ID, "stranger"),
+    ).rejects.toThrow("NOT_RENTAL_PARTICIPANT");
+  });
+
+  it("returns the rental for a participant", async () => {
+    prismaMock.rental.findUnique.mockResolvedValue(
+      baseRental() as never,
+    );
+
+    const rental = await getRentalById(RENTAL_ID, RENTER_ID);
+
+    expect(rental.id).toBe(RENTAL_ID);
   });
 });

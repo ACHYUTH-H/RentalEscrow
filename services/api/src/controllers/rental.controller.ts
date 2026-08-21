@@ -6,9 +6,72 @@ import {
   acceptRental,
   pickupRental,
   markRentalReturned,
+  listRentalsForUser,
+  getRentalById,
 } from "../services/rental.service.js";
 import { cancelRentalWithRefundIfNeeded } from "../services/cancellation.service.js";
 import { emitToRental } from "../lib/realtime.js";
+
+export async function listRentalsController(
+  req: AuthenticatedRequest,
+  res: Response,
+) {
+  if (!req.user) {
+    return res.status(401).json({
+      message: "Authentication required",
+    });
+  }
+
+  const rentals = await listRentalsForUser(req.user.id);
+
+  return res.status(200).json(rentals);
+}
+
+export async function getRentalController(
+  req: AuthenticatedRequest,
+  res: Response,
+) {
+  try {
+    if (!req.user) {
+      return res.status(401).json({
+        message: "Authentication required",
+      });
+    }
+
+    const { id } = req.params;
+
+    if (typeof id !== "string") {
+      return res.status(400).json({
+        message: "Invalid rental ID",
+      });
+    }
+
+    const rental = await getRentalById(id, req.user.id);
+
+    return res.status(200).json({ rental });
+  } catch (error) {
+    if (error instanceof Error) {
+      if (error.message === "RENTAL_NOT_FOUND") {
+        return res.status(404).json({
+          message: "Rental not found",
+        });
+      }
+
+      if (error.message === "NOT_RENTAL_PARTICIPANT") {
+        return res.status(403).json({
+          message:
+            "You are not a participant in this rental",
+        });
+      }
+    }
+
+    console.error("Get rental error:", error);
+
+    return res.status(500).json({
+      message: "Unable to fetch rental",
+    });
+  }
+}
 
 export async function createRentalController(
   req: AuthenticatedRequest,

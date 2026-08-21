@@ -1,6 +1,89 @@
 import { RentalStatus } from "@prisma/client";
 import { prisma } from "../lib/prisma.js";
 
+const PARTICIPANT_SELECT = {
+  id: true,
+  name: true,
+  email: true,
+} as const;
+
+/**
+ * Powers the dashboard: every rental the user is a party to, split by
+ * which side of it they're on (a user can be an owner for some
+ * rentals and a renter for others).
+ */
+export async function listRentalsForUser(userId: string) {
+  const [asRenter, asOwner] = await Promise.all([
+    prisma.rental.findMany({
+      where: {
+        renterId: userId,
+      },
+      include: {
+        item: true,
+        owner: { select: PARTICIPANT_SELECT },
+        renter: { select: PARTICIPANT_SELECT },
+      },
+      orderBy: {
+        createdAt: "desc",
+      },
+    }),
+    prisma.rental.findMany({
+      where: {
+        ownerId: userId,
+      },
+      include: {
+        item: true,
+        owner: { select: PARTICIPANT_SELECT },
+        renter: { select: PARTICIPANT_SELECT },
+      },
+      orderBy: {
+        createdAt: "desc",
+      },
+    }),
+  ]);
+
+  return { asRenter, asOwner };
+}
+
+export async function getRentalById(
+  rentalId: string,
+  userId: string,
+) {
+  const rental = await prisma.rental.findUnique({
+    where: {
+      id: rentalId,
+    },
+    include: {
+      item: true,
+      owner: { select: PARTICIPANT_SELECT },
+      renter: { select: PARTICIPANT_SELECT },
+      payments: {
+        orderBy: {
+          createdAt: "asc",
+        },
+      },
+      statusHistory: {
+        orderBy: {
+          createdAt: "asc",
+        },
+      },
+    },
+  });
+
+  if (!rental) {
+    throw new Error("RENTAL_NOT_FOUND");
+  }
+
+  if (
+    rental.ownerId !== userId &&
+    rental.renterId !== userId
+  ) {
+    throw new Error("NOT_RENTAL_PARTICIPANT");
+  }
+
+  return rental;
+}
+
 interface CreateRentalInput {
   itemId: string;
   renterId: string;
