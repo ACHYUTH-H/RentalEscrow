@@ -119,7 +119,8 @@ export default function DashboardPage() {
           <motion.div
             key={tab}
             initial="hidden"
-            animate="show"
+            whileInView="show"
+            viewport={{ once: true, amount: 0.1 }}
             exit={{ opacity: 0 }}
             variants={staggerContainer}
             className="flex flex-col gap-3"

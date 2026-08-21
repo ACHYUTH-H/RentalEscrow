@@ -15,6 +15,7 @@ import { PageSpinner } from "@/components/ui/Spinner";
 import { Badge } from "@/components/ui/Badge";
 import { motion } from "framer-motion";
 import { fadeInUp } from "@/lib/motion";
+import { Reveal } from "@/components/Reveal";
 
 export default function ItemDetailPage() {
   const params = useParams<{ id: string }>();
@@ -129,7 +130,7 @@ export default function ItemDetailPage() {
             </div>
           ) : null}
 
-          <div className="mt-8">
+          <Reveal className="mt-8">
             <Badge tone="neutral">{item.category}</Badge>
             <h1 className="mt-3 text-3xl font-semibold tracking-tight">
               {item.title}
@@ -156,7 +157,7 @@ export default function ItemDetailPage() {
                 ) : null}
               </dl>
             )}
-          </div>
+          </Reveal>
         </div>
 
         <div className="lg:col-span-2">
