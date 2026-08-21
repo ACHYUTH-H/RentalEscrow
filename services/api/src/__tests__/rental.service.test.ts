@@ -14,7 +14,7 @@ const {
   pickupRental,
   markRentalReturned,
   finalizeRentalCompletion,
-  cancelRental,
+  assertRentalCancellable,
 } = await import("../services/rental.service.js");
 
 const ITEM_ID = "item-1";
@@ -298,7 +298,7 @@ describe("finalizeRentalCompletion", () => {
   });
 });
 
-describe("cancelRental", () => {
+describe("assertRentalCancellable", () => {
   it("rejects someone who is neither renter nor owner", async () => {
     prismaMock.rental.findUnique.mockResolvedValue({
       ...baseRental(),
@@ -306,51 +306,35 @@ describe("cancelRental", () => {
     } as never);
 
     await expect(
-      cancelRental(RENTAL_ID, "stranger"),
+      assertRentalCancellable(RENTAL_ID, "stranger"),
     ).rejects.toThrow("NOT_RENTAL_PARTICIPANT");
   });
 
-  it("rejects cancelling a PICKED_UP rental", async () => {
+  it("rejects a PICKED_UP rental — cancellation window has closed", async () => {
     prismaMock.rental.findUnique.mockResolvedValue({
       ...baseRental({ status: "PICKED_UP" }),
       item: baseItem(),
     } as never);
 
     await expect(
-      cancelRental(RENTAL_ID, RENTER_ID),
+      assertRentalCancellable(RENTAL_ID, RENTER_ID),
     ).rejects.toThrow("RENTAL_NOT_CANCELLABLE");
   });
 
-  it("routes a PAYMENT_HELD cancellation to the refund flow instead of cancelling directly", async () => {
-    prismaMock.rental.findUnique.mockResolvedValue({
-      ...baseRental({ status: "PAYMENT_HELD" }),
-      item: baseItem(),
-    } as never);
+  it("allows REQUESTED, ACCEPTED and PAYMENT_HELD rentals", async () => {
+    for (const status of [
+      "REQUESTED",
+      "ACCEPTED",
+      "PAYMENT_HELD",
+    ] as const) {
+      prismaMock.rental.findUnique.mockResolvedValue({
+        ...baseRental({ status }),
+        item: baseItem(),
+      } as never);
 
-    await expect(
-      cancelRental(RENTAL_ID, RENTER_ID),
-    ).rejects.toThrow("RENTAL_REQUIRES_REFUND");
-
-    expect(prismaMock.rental.update).not.toHaveBeenCalled();
-  });
-
-  it("cancels a REQUESTED rental and records who cancelled it", async () => {
-    prismaMock.rental.findUnique.mockResolvedValue({
-      ...baseRental({ status: "REQUESTED" }),
-      item: baseItem(),
-    } as never);
-    prismaMock.rental.update.mockResolvedValue(
-      baseRental({ status: "CANCELLED" }) as never,
-    );
-
-    const rental = await cancelRental(RENTAL_ID, RENTER_ID);
-
-    expect(rental.status).toBe("CANCELLED");
-    expect(prismaMock.rentalStatusHistory.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        status: "CANCELLED",
-        note: "Rental cancelled by renter",
-      }),
-    });
+      await expect(
+        assertRentalCancellable(RENTAL_ID, RENTER_ID),
+      ).resolves.toMatchObject({ status });
+    }
   });
 });

@@ -10,6 +10,7 @@ import {
   acceptRentalController,
   pickupRentalController,
   markRentalReturnedController,
+  cancelRentalController,
 } from "../controllers/rental.controller.js";
 
 const router: ExpressRouter = Router();
@@ -36,6 +37,12 @@ router.patch(
   "/:id/return",
   requireAuth,
   markRentalReturnedController,
+);
+
+router.post(
+  "/:id/cancel",
+  requireAuth,
+  cancelRentalController,
 );
 
 export default router;

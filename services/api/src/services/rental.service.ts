@@ -346,32 +346,3 @@ export async function cancelRentalWithinTransaction(
   return updatedRental;
 }
 
-/**
- * Cancels a rental that never captured a payment (REQUESTED/ACCEPTED)
- * — no refund is involved so this can run as its own transaction.
- * PAYMENT_HELD cancellations go through cancellation.service.ts so the
- * Razorpay refund and the status change happen atomically.
- */
-export async function cancelRental(
-  rentalId: string,
-  userId: string,
-) {
-  const rental = await assertRentalCancellable(
-    rentalId,
-    userId,
-  );
-
-  if (rental.status === RentalStatus.PAYMENT_HELD) {
-    throw new Error("RENTAL_REQUIRES_REFUND");
-  }
-
-  return prisma.$transaction((tx) =>
-    cancelRentalWithinTransaction(
-      tx,
-      rentalId,
-      userId === rental.renterId
-        ? "Rental cancelled by renter"
-        : "Rental cancelled by owner",
-    ),
-  );
-}

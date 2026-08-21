@@ -6,8 +6,8 @@ import {
   acceptRental,
   pickupRental,
   markRentalReturned,
-  cancelRental,
 } from "../services/rental.service.js";
+import { cancelRentalWithRefundIfNeeded } from "../services/cancellation.service.js";
 
 export async function createRentalController(
   req: AuthenticatedRequest,
@@ -332,11 +332,19 @@ export async function cancelRentalController(
       });
     }
 
-    const rental = await cancelRental(id, req.user.id);
+    const result = await cancelRentalWithRefundIfNeeded(
+      id,
+      req.user.id,
+    );
 
     return res.status(200).json({
-      message: "Rental cancelled successfully",
-      rental,
+      message: result.payment
+        ? result.alreadyRefunded
+          ? "Rental cancelled — payment was already refunded"
+          : "Rental cancelled and payment refunded"
+        : "Rental cancelled successfully",
+      rental: result.rental,
+      payment: result.payment,
     });
   } catch (error) {
     if (error instanceof Error) {
@@ -358,10 +366,16 @@ export async function cancelRentalController(
               "This rental can no longer be cancelled",
           });
 
-        case "RENTAL_REQUIRES_REFUND":
+        case "PAYMENT_NOT_CAPTURED":
           return res.status(409).json({
             message:
-              "This rental has a captured payment and must be cancelled through the refund flow",
+              "No captured payment was found to refund for this rental",
+          });
+
+        case "PAYMENT_NOT_CHARGED":
+          return res.status(409).json({
+            message:
+              "The captured payment has no provider payment ID to refund against",
           });
       }
     }
