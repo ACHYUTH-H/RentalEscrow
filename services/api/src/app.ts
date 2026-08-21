@@ -10,6 +10,7 @@ import rentalRoutes from "./routes/rental.routes.js";
 import paymentRoutes from "./routes/payment.routes.js";
 import paymentWebhookRoutes from "./routes/payment-webhook.routes.js";
 import damageClaimRoutes from "./routes/damage-claim.routes.js";
+import payoutRoutes from "./routes/payout.routes.js";
 
 const app: Express = express();
 
@@ -66,5 +67,6 @@ app.use(inspectionRoutes);
 app.use("/rentals", rentalRoutes);
 app.use("/payments", paymentRoutes);
 app.use(damageClaimRoutes);
+app.use(payoutRoutes);
 
 export default app;

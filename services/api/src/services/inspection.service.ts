@@ -2,6 +2,10 @@ import { DamageClaimStatus, InspectionType, RentalStatus } from "@prisma/client"
 import { prisma } from "../lib/prisma.js";
 import { finalizeRentalCompletion } from "./rental.service.js";
 import { releaseRentalPaymentWithinTransaction } from "./payment.service.js";
+import {
+  createPendingTransferWithinTransaction,
+  payoutsEnabled,
+} from "./payout.service.js";
 
 interface CreateInspectionInput {
   itemId: string;
@@ -138,11 +142,21 @@ export async function createReturnInspection(
         "Escrow released after a clean return inspection (test-only, no real payout)",
       );
 
+      const transfer = payoutsEnabled()
+        ? await createPendingTransferWithinTransaction(tx, {
+            rentalId: input.rentalId,
+            paymentId: payment.id,
+            recipientId: rental.ownerId,
+            amount: Number(payment.amount),
+          })
+        : null;
+
       return {
         inspection,
         rental: completedRental,
         payment,
         damageClaim: null,
+        transfer,
       };
     }
 
@@ -161,6 +175,7 @@ export async function createReturnInspection(
       rental,
       payment: null,
       damageClaim,
+      transfer: null,
     };
   });
 }

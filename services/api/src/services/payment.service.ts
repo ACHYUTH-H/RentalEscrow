@@ -7,6 +7,7 @@ import {
 
 import { prisma } from "../lib/prisma.js";
 import { razorpay } from "../lib/razorpay.js";
+import { applyTransferWebhookEvent } from "./payout.service.js";
 import crypto from "node:crypto";
 
 
@@ -96,19 +97,96 @@ export async function processRazorpayWebhook(
   }
 
   /*
+   * Route transfer confirmations (Phase 5 payouts). These arrive on
+   * the same webhook URL as payment/order events, keyed by the
+   * transfer ID we recorded when the transfer was submitted, not by
+   * a payment ID — so they're handled before the payment-entity
+   * fallback below rather than falling into it.
+   */
+
+  if (
+    eventType === "transfer.processed" ||
+    eventType === "transfer.failed" ||
+    eventType === "transfer.reversed"
+  ) {
+    const transferEntity = payload.payload?.transfer?.entity;
+    const providerTransferId = transferEntity?.id;
+
+    if (!providerTransferId) {
+      throw new Error("INVALID_WEBHOOK_PAYLOAD");
+    }
+
+    const webhookStatus = eventType.split(".")[1] as
+      | "processed"
+      | "failed"
+      | "reversed";
+
+    const failureReason =
+      webhookStatus === "failed"
+        ? (transferEntity?.error?.description ?? undefined)
+        : undefined;
+
+    const updatedTransfer = await applyTransferWebhookEvent(
+      providerTransferId,
+      webhookStatus,
+      failureReason,
+    );
+
+    await prisma.paymentEvent.create({
+      data: {
+        paymentId: updatedTransfer.paymentId,
+        eventType: `razorpay:${eventId}`,
+        payload,
+      },
+    });
+
+    return {
+      alreadyProcessed: false,
+      transfer: updatedTransfer,
+    };
+  }
+
+  /*
    * We currently care about payment.captured.
    * Other Razorpay events can be recorded without
-   * changing escrow state.
+   * changing escrow state — but only when we can resolve them to a
+   * real Payment row, since PaymentEvent.paymentId is a foreign key;
+   * an event we can't tie to a payment is logged and dropped rather
+   * than inserted with a fabricated ID.
    */
 
   if (
     eventType !== "payment.captured"
   ) {
+    const relatedPaymentId =
+      payload.payload?.payment?.entity?.id;
+
+    if (!relatedPaymentId) {
+      console.warn(
+        `Razorpay webhook ${eventType} (${eventId}) has no resolvable payment — not persisted`,
+      );
+
+      return { alreadyProcessed: false, recorded: false };
+    }
+
+    const relatedPayment = await prisma.payment.findFirst({
+      where: {
+        provider: PaymentProvider.RAZORPAY,
+        providerPaymentId: relatedPaymentId,
+      },
+    });
+
+    if (!relatedPayment) {
+      console.warn(
+        `Razorpay webhook ${eventType} (${eventId}) references unknown payment ${relatedPaymentId} — not persisted`,
+      );
+
+      return { alreadyProcessed: false, recorded: false };
+    }
+
     return prisma.paymentEvent.create({
       data: {
-        paymentId:
-          payload.payload?.payment?.entity
-            ?.id ?? "UNKNOWN",
+        paymentId: relatedPayment.id,
         eventType:
           `razorpay:${eventId}`,
         payload,

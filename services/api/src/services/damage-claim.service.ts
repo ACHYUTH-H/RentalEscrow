@@ -9,6 +9,10 @@ import { prisma } from "../lib/prisma.js";
 import { finalizeRentalCompletion } from "./rental.service.js";
 import { settleRentalPaymentWithinTransaction } from "./payment.service.js";
 import { calculateSettlement } from "./settlement.service.js";
+import {
+  createPendingTransferWithinTransaction,
+  payoutsEnabled,
+} from "./payout.service.js";
 
 const ACTIVE_CLAIM_STATUSES: DamageClaimStatus[] = [
   DamageClaimStatus.OPEN,
@@ -189,11 +193,22 @@ export async function resolveDamageClaim(
       note,
     );
 
+    const transfer =
+      payoutsEnabled() && settlement.ownerPayoutAmount > 0
+        ? await createPendingTransferWithinTransaction(tx, {
+            rentalId: claim.rentalId,
+            paymentId: payment.id,
+            recipientId: claim.rental.ownerId,
+            amount: settlement.ownerPayoutAmount,
+          })
+        : null;
+
     return {
       damageClaim: updatedClaim,
       payment,
       rental: completedRental,
       settlement,
+      transfer,
     };
   });
 }

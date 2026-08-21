@@ -171,6 +171,7 @@ export async function createReturnInspectionController(
       rental: result.rental,
       payment: result.payment,
       damageClaim: result.damageClaim,
+      transfer: result.transfer,
     });
   } catch (error) {
     if (error instanceof Error) {

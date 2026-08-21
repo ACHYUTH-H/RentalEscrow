@@ -7,18 +7,20 @@ datasource db {
 }
 
 model User {
-  id              String   @id
-  name            String
-  email           String   @unique
-  phone           String?  @unique
-  role            UserRole @default(RENTER)
-  verified        Boolean  @default(false)
-  rating          Decimal? @db.Decimal(3, 2)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
-  ownedItems      Item[]   @relation("ItemOwner")
-  rentalsAsOwner  Rental[] @relation("RentalOwner")
-  rentalsAsRenter Rental[] @relation("RentalRenter")
+  id                      String     @id
+  name                    String
+  email                   String     @unique
+  phone                   String?    @unique
+  role                    UserRole   @default(RENTER)
+  verified                Boolean    @default(false)
+  rating                  Decimal?   @db.Decimal(3, 2)
+  razorpayLinkedAccountId String?
+  createdAt               DateTime   @default(now())
+  updatedAt               DateTime   @updatedAt
+  ownedItems              Item[]     @relation("ItemOwner")
+  rentalsAsOwner          Rental[]   @relation("RentalOwner")
+  rentalsAsRenter         Rental[]   @relation("RentalRenter")
+  transfersReceived       Transfer[]
 
   @@index([role])
   @@index([verified])
@@ -102,6 +104,7 @@ model Rental {
   damageClaims   DamageClaim[]
   inspections    Inspection[]
   payments       Payment[]
+  transfers      Transfer[]
   item           Item                  @relation(fields: [itemId], references: [id])
   owner          User                  @relation("RentalOwner", fields: [ownerId], references: [id])
   renter         User                  @relation("RentalRenter", fields: [renterId], references: [id])
@@ -141,11 +144,34 @@ model Payment {
   updatedAt         DateTime        @updatedAt
   rental            Rental          @relation(fields: [rentalId], references: [id])
   events            PaymentEvent[]
+  transfers         Transfer[]
 
   @@index([rentalId])
   @@index([providerOrderId])
   @@index([providerPaymentId])
   @@index([status])
+}
+
+model Transfer {
+  id                 String         @id @default(uuid())
+  rentalId           String
+  paymentId          String
+  recipientId        String
+  providerTransferId String?
+  amount             Decimal        @db.Decimal(12, 2)
+  status             TransferStatus @default(PENDING)
+  failureReason      String?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+  rental             Rental         @relation(fields: [rentalId], references: [id], onDelete: Cascade)
+  payment            Payment        @relation(fields: [paymentId], references: [id])
+  recipient          User           @relation(fields: [recipientId], references: [id])
+
+  @@index([rentalId])
+  @@index([paymentId])
+  @@index([recipientId])
+  @@index([status])
+  @@index([providerTransferId])
 }
 
 model PaymentEvent {
@@ -260,4 +286,12 @@ enum DamageClaimResolutionType {
   WITHHOLD_PARTIAL
   WITHHOLD_FULL
   REFUND_RENTER
+}
+
+enum TransferStatus {
+  PENDING
+  PROCESSING
+  PROCESSED
+  FAILED
+  REVERSED
 }

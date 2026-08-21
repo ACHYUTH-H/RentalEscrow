@@ -128,6 +128,7 @@ export async function resolveDamageClaimController(
       payment: result.payment,
       rental: result.rental,
       settlement: result.settlement,
+      transfer: result.transfer,
     });
   } catch (error) {
     if (error instanceof Error) {
