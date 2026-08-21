@@ -18,4 +18,10 @@ router.post(
   createRentalPaymentOrderController,
 );
 
+router.post(
+  "/rentals/:id/verify",
+  requireAuth,
+  verifyRentalPaymentController,
+);
+
 export default router;

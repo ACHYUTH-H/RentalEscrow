@@ -36,6 +36,20 @@ export async function signup(req: Request, res: Response) {
       user: result.user,
     });
   } catch (error) {
+    if (error instanceof Error) {
+      if (error.message === "PHONE_ALREADY_IN_USE") {
+        return res.status(409).json({
+          message: "This phone number is already in use",
+        });
+      }
+
+      if (error.message === "EMAIL_ALREADY_IN_USE") {
+        return res.status(409).json({
+          message: "This email address is already in use",
+        });
+      }
+    }
+
     console.error("Signup error:", error);
 
     return res.status(400).json({

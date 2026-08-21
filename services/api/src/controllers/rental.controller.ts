@@ -4,6 +4,9 @@ import type { Response } from "express";
 import {
   createRental,
   acceptRental,
+  pickupRental,
+  markRentalReturned,
+  cancelRental,
 } from "../services/rental.service.js";
 
 export async function createRentalController(
@@ -181,6 +184,192 @@ export async function acceptRentalController(
 
     return res.status(500).json({
       message: "Unable to accept rental request",
+    });
+  }
+}
+
+export async function pickupRentalController(
+  req: AuthenticatedRequest,
+  res: Response,
+) {
+  try {
+    if (!req.user) {
+      return res.status(401).json({
+        message: "Authentication required",
+      });
+    }
+
+    if (req.user.role !== "RENTER") {
+      return res.status(403).json({
+        message: "Only renters can confirm pickup",
+      });
+    }
+
+    const { id } = req.params;
+
+    if (typeof id !== "string") {
+      return res.status(400).json({
+        message: "Invalid rental ID",
+      });
+    }
+
+    const rental = await pickupRental(id, req.user.id);
+
+    return res.status(200).json({
+      message: "Pickup confirmed successfully",
+      rental,
+    });
+  } catch (error) {
+    if (error instanceof Error) {
+      switch (error.message) {
+        case "RENTAL_NOT_FOUND":
+          return res.status(404).json({
+            message: "Rental not found",
+          });
+
+        case "NOT_RENTAL_RENTER":
+          return res.status(403).json({
+            message:
+              "You are not the renter for this rental",
+          });
+
+        case "RENTAL_NOT_PAYMENT_HELD":
+          return res.status(409).json({
+            message:
+              "Pickup can only be confirmed once payment is held in escrow",
+          });
+      }
+    }
+
+    console.error("Pickup rental error:", error);
+
+    return res.status(500).json({
+      message: "Unable to confirm pickup",
+    });
+  }
+}
+
+export async function markRentalReturnedController(
+  req: AuthenticatedRequest,
+  res: Response,
+) {
+  try {
+    if (!req.user) {
+      return res.status(401).json({
+        message: "Authentication required",
+      });
+    }
+
+    if (req.user.role !== "RENTER") {
+      return res.status(403).json({
+        message: "Only renters can mark an item returned",
+      });
+    }
+
+    const { id } = req.params;
+
+    if (typeof id !== "string") {
+      return res.status(400).json({
+        message: "Invalid rental ID",
+      });
+    }
+
+    const rental = await markRentalReturned(
+      id,
+      req.user.id,
+    );
+
+    return res.status(200).json({
+      message: "Item marked as returned successfully",
+      rental,
+    });
+  } catch (error) {
+    if (error instanceof Error) {
+      switch (error.message) {
+        case "RENTAL_NOT_FOUND":
+          return res.status(404).json({
+            message: "Rental not found",
+          });
+
+        case "NOT_RENTAL_RENTER":
+          return res.status(403).json({
+            message:
+              "You are not the renter for this rental",
+          });
+
+        case "RENTAL_NOT_PICKED_UP":
+          return res.status(409).json({
+            message:
+              "Only picked-up rentals can be marked as returned",
+          });
+      }
+    }
+
+    console.error("Mark rental returned error:", error);
+
+    return res.status(500).json({
+      message: "Unable to mark item as returned",
+    });
+  }
+}
+
+export async function cancelRentalController(
+  req: AuthenticatedRequest,
+  res: Response,
+) {
+  try {
+    if (!req.user) {
+      return res.status(401).json({
+        message: "Authentication required",
+      });
+    }
+
+    const { id } = req.params;
+
+    if (typeof id !== "string") {
+      return res.status(400).json({
+        message: "Invalid rental ID",
+      });
+    }
+
+    const rental = await cancelRental(id, req.user.id);
+
+    return res.status(200).json({
+      message: "Rental cancelled successfully",
+      rental,
+    });
+  } catch (error) {
+    if (error instanceof Error) {
+      switch (error.message) {
+        case "RENTAL_NOT_FOUND":
+          return res.status(404).json({
+            message: "Rental not found",
+          });
+
+        case "NOT_RENTAL_PARTICIPANT":
+          return res.status(403).json({
+            message:
+              "You are not a participant in this rental",
+          });
+
+        case "RENTAL_NOT_CANCELLABLE":
+          return res.status(409).json({
+            message:
+              "This rental can no longer be cancelled",
+          });
+
+        case "RENTAL_REQUIRES_REFUND":
+          return res.status(409).json({
+            message:
+              "This rental has a captured payment and must be cancelled through the refund flow",
+          });
+      }
+    }
+
+    console.error("Cancel rental error:", error);
+
+    return res.status(500).json({
+      message: "Unable to cancel rental",
     });
   }
 }

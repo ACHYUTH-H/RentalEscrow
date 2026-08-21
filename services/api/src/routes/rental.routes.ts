@@ -8,6 +8,8 @@ import { requireAuth } from "../middlewares/auth.middleware.js";
 import {
   createRentalController,
   acceptRentalController,
+  pickupRentalController,
+  markRentalReturnedController,
 } from "../controllers/rental.controller.js";
 
 const router: ExpressRouter = Router();
@@ -23,4 +25,17 @@ router.patch(
   requireAuth,
   acceptRentalController,
 );
+
+router.patch(
+  "/:id/pickup",
+  requireAuth,
+  pickupRentalController,
+);
+
+router.patch(
+  "/:id/return",
+  requireAuth,
+  markRentalReturnedController,
+);
+
 export default router;

@@ -59,7 +59,7 @@ export async function createRentalPaymentOrderController(
       }
 
       if (
-        error.message === "NOT_RENTAL_Renter"
+        error.message === "NOT_RENTAL_RENTER"
       ) {
         return res.status(403).json({
           message:

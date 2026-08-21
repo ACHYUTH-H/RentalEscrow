@@ -3,3 +3,12 @@ node_modules
 .env
 
 /src/generated/prisma
+
+# Build output (tsc now emits to dist/, not alongside src/)
+/dist
+*.js
+*.js.map
+*.d.ts
+*.d.ts.map
+!eslint.config.js
+

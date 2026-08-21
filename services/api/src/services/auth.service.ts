@@ -1,5 +1,5 @@
 import { supabaseAdmin } from "../lib/supabase.js";
-import { UserRole } from "@prisma/client";
+import { Prisma, UserRole } from "@prisma/client";
 import { prisma } from "../lib/prisma.js";
 
 
@@ -25,6 +25,25 @@ export async function signupUser(input: SignupInput) {
     throw new Error("Admin accounts cannot be created through signup");
   }
 
+  // Pre-validate uniqueness before touching Supabase so an obviously
+  // doomed signup never creates an authentication account we'd have
+  // to roll back.
+  const existingByPhone = phone
+    ? await prisma.user.findUnique({ where: { phone } })
+    : null;
+
+  if (existingByPhone) {
+    throw new Error("PHONE_ALREADY_IN_USE");
+  }
+
+  const existingByEmail = await prisma.user.findUnique({
+    where: { email },
+  });
+
+  if (existingByEmail) {
+    throw new Error("EMAIL_ALREADY_IN_USE");
+  }
+
   const { data, error } = await supabaseAdmin.auth.admin.createUser({
     email,
     password,
@@ -38,15 +57,15 @@ export async function signupUser(input: SignupInput) {
   const authUser = data.user;
 
   try {
-   const user = await prisma.user.create({
-  data: {
-    id: authUser.id,
-    name,
-    email,
-    phone: phone ?? null,
-    role,
-  },
-});
+    const user = await prisma.user.create({
+      data: {
+        id: authUser.id,
+        name,
+        email,
+        phone: phone ?? null,
+        role,
+      },
+    });
 
     return {
       user,
@@ -58,9 +77,33 @@ export async function signupUser(input: SignupInput) {
     // an orphaned authentication account.
     await supabaseAdmin.auth.admin.deleteUser(authUser.id);
 
+    // A race between the pre-check above and this insert can still
+    // hit the unique constraint (e.g. two concurrent signups with the
+    // same phone) — surface it as the same friendly error code rather
+    // than a raw Prisma message.
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2002"
+    ) {
+      const target = error.meta?.target;
+      const targetFields = Array.isArray(target)
+        ? target
+        : typeof target === "string"
+          ? [target]
+          : [];
+
+      if (targetFields.includes("phone")) {
+        throw new Error("PHONE_ALREADY_IN_USE");
+      }
+
+      if (targetFields.includes("email")) {
+        throw new Error("EMAIL_ALREADY_IN_USE");
+      }
+    }
+
     throw error;
   }
-}	
+}
 
 export async function loginUser(
   email: string,
