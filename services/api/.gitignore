@@ -11,4 +11,5 @@ node_modules
 *.d.ts
 *.d.ts.map
 !eslint.config.js
+!jest.config.js
 
